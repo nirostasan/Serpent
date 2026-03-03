@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>SERPENT</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --neon-green: #00ff88;
+    --neon-red: #ff2244;
+    --neon-gold: #ffd700;
+    --bg-dark: #050a0e;
+    --grid-color: rgba(0,255,136,0.04);
+    --panel-bg: rgba(0,255,136,0.05);
+    --glow: 0 0 20px rgba(0,255,136,0.5);
+  }
+
+  body {
+    background: var(--bg-dark);
+    color: var(--neon-green);
+    font-family: 'Orbitron', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Animated grid bg */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--grid-color) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Vignette */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(5,10,14,0.9) 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #header {
+    position: relative;
+    z-index: 10;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+
+  #title {
+    font-size: clamp(28px, 6vw, 48px);
+    font-weight: 900;
+    letter-spacing: 0.3em;
+    color: var(--neon-green);
+    text-shadow: 0 0 10px var(--neon-green), 0 0 30px rgba(0,255,136,0.4), 0 0 60px rgba(0,255,136,0.2);
+    animation: titlePulse 3s ease-in-out infinite;
+  }
+
+  @keyframes titlePulse {
+    0%, 100% { text-shadow: 0 0 10px var(--neon-green), 0 0 30px rgba(0,255,136,0.4); }
+    50% { text-shadow: 0 0 20px var(--neon-green), 0 0 60px rgba(0,255,136,0.6), 0 0 100px rgba(0,255,136,0.3); }
+  }
+
+  #hud {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    gap: 40px;
+    margin-bottom: 10px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(12px, 2.5vw, 16px);
+  }
+
+  .hud-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .hud-label {
+    font-size: 0.7em;
+    letter-spacing: 0.2em;
+    opacity: 0.5;
+    color: var(--neon-green);
+  }
+
+  .hud-value {
+    font-size: 1.6em;
+    font-weight: 700;
+    color: var(--neon-green);
+    text-shadow: var(--glow);
+  }
+
+  #canvas-container {
+    position: relative;
+    z-index: 10;
+  }
+
+  canvas {
+    display: block;
+    border: 1px solid rgba(0,255,136,0.2);
+    box-shadow:
+      0 0 20px rgba(0,255,136,0.1),
+      inset 0 0 40px rgba(0,255,136,0.02),
+      0 0 60px rgba(0,0,0,0.8);
+    border-radius: 4px;
+    touch-action: none;
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5,10,14,0.88);
+    border-radius: 4px;
+    z-index: 20;
+    backdrop-filter: blur(4px);
+    transition: opacity 0.4s;
+  }
+
+  #overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .overlay-title {
+    font-size: clamp(22px, 5vw, 40px);
+    font-weight: 900;
+    letter-spacing: 0.2em;
+    margin-bottom: 16px;
+    color: var(--neon-green);
+    text-shadow: var(--glow);
+  }
+
+  .overlay-title.dead {
+    color: var(--neon-red);
+    text-shadow: 0 0 20px var(--neon-red);
+  }
+
+  .overlay-score {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(13px, 2.5vw, 18px);
+    opacity: 0.7;
+    margin-bottom: 6px;
+    letter-spacing: 0.1em;
+  }
+
+  .overlay-inst {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(10px, 2vw, 14px);
+    opacity: 0.45;
+    text-align: center;
+    line-height: 1.8;
+    max-width: 260px;
+    margin-top: 10px;
+  }
+
+  #start-btn {
+    margin-top: 24px;
+    padding: 12px 36px;
+    background: transparent;
+    border: 2px solid var(--neon-green);
+    color: var(--neon-green);
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(11px, 2vw, 14px);
+    font-weight: 700;
+    letter-spacing: 0.25em;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+    box-shadow: 0 0 10px rgba(0,255,136,0.2);
+  }
+
+  #start-btn:hover, #start-btn:active {
+    background: rgba(0,255,136,0.15);
+    box-shadow: 0 0 20px rgba(0,255,136,0.5);
+    transform: scale(1.04);
+  }
+
+  #tip {
+    position: relative;
+    z-index: 10;
+    margin-top: 10px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(9px, 1.8vw, 12px);
+    opacity: 0.3;
+    letter-spacing: 0.12em;
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div id="title">SERPENT</div>
+</div>
+
+<div id="hud">
+  <div class="hud-item">
+    <span class="hud-label">SCORE</span>
+    <span class="hud-value" id="score-display">0</span>
+  </div>
+  <div class="hud-item">
+    <span class="hud-label">LENGTH</span>
+    <span class="hud-value" id="length-display">5</span>
+  </div>
+  <div class="hud-item">
+    <span class="hud-label">BEST</span>
+    <span class="hud-value" id="best-display">0</span>
+  </div>
+</div>
+
+<div id="canvas-container">
+  <canvas id="gameCanvas"></canvas>
+  <div id="overlay">
+    <div class="overlay-title" id="overlay-title">SERPENT</div>
+    <div class="overlay-score" id="overlay-score"></div>
+    <div class="overlay-inst">
+      DRAG the snake's head to move<br>
+      Eat the 🍎 apple to grow<br>
+      Don't cross your own body!
+    </div>
+    <button id="start-btn" onclick="startGame()">INITIATE</button>
+  </div>
+</div>
+
+<div id="tip">DRAG HEAD · GROW · SURVIVE</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Sizing
+function resize() {
+  const maxW = Math.min(window.innerWidth - 20, 520);
+  const maxH = Math.min(window.innerHeight - 160, 520);
+  const size = Math.min(maxW, maxH);
+  canvas.width = size;
+  canvas.height = size;
+}
+resize();
+window.addEventListener('resize', () => { resize(); if (!gameRunning) drawIdle(); });
+
+// Game state
+const SEGMENT_RADIUS = 8;
+const SEGMENT_SPACING = 14;
+const INIT_SEGMENTS = 5;
+const GROWTH_PER_APPLE = 5;    // segments added to reserve per apple
+const APPLE_RADIUS = 10;
+const MAX_SEGMENTS = 400;
+
+let snake = [];              // live segment positions
+let reserveSegments = 0;     // segments yet to be grown out
+
+let apple = { x: 0, y: 0 };
+let score = 0;
+let bestScore = 0;
+let gameRunning = false;
+let isDragging = false;
+let dragTarget = null;
+let particles = [];
+let flashTimer = 0;
+let deathParticles = [];
+
+function initSnake() {
+  const cx = canvas.width / 2;
+  const cy = canvas.height / 2 + 30;
+  snake = [];
+  for (let i = 0; i < INIT_SEGMENTS; i++) {
+    snake.push({ x: cx, y: cy + i * SEGMENT_SPACING });
+  }
+  reserveSegments = 0;
+}
+
+function placeApple() {
+  const margin = 30;
+  let tries = 0;
+  while (tries < 200) {
+    const ax = margin + Math.random() * (canvas.width - margin * 2);
+    const ay = margin + Math.random() * (canvas.height - margin * 2);
+    // Check not too close to snake
+    let ok = true;
+    for (const seg of snake) {
+      const dx = seg.x - ax, dy = seg.y - ay;
+      if (Math.sqrt(dx*dx+dy*dy) < SEGMENT_SPACING * 3) { ok = false; break; }
+    }
+    if (ok) { apple = { x: ax, y: ay }; return; }
+    tries++;
+  }
+  apple = { x: margin + Math.random() * (canvas.width - margin*2), y: margin + Math.random() * (canvas.height - margin*2) };
+}
+
+function startGame() {
+  score = 0;
+  updateHUD();
+  initSnake();
+  placeApple();
+  particles = [];
+  deathParticles = [];
+  flashTimer = 0;
+  gameRunning = true;
+  isDragging = false;
+  document.getElementById('overlay').classList.add('hidden');
+  requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  gameRunning = false;
+  isDragging = false;
+  if (score > bestScore) bestScore = score;
+  updateHUD();
+
+  // Death explosion
+  for (const seg of snake) {
+    for (let i = 0; i < 3; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1 + Math.random() * 3;
+      deathParticles.push({
+        x: seg.x, y: seg.y,
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        life: 1, decay: 0.02 + Math.random() * 0.03,
+        r: 2 + Math.random() * 4
+      });
+    }
+  }
+
+  setTimeout(() => {
+    const ov = document.getElementById('overlay');
+    document.getElementById('overlay-title').textContent = 'GAME OVER';
+    document.getElementById('overlay-title').className = 'overlay-title dead';
+    document.getElementById('overlay-score').textContent = `SCORE: ${score}  ·  BEST: ${bestScore}`;
+    document.getElementById('start-btn').textContent = 'RESTART';
+    ov.classList.remove('hidden');
+    // Show death particle animation while overlay fades in
+    animateDeathParticles();
+  }, 600);
+}
+
+function animateDeathParticles() {
+  if (!gameRunning && deathParticles.length > 0) {
+    drawDeathScene();
+    requestAnimationFrame(animateDeathParticles);
+  }
+}
+
+function updateHUD() {
+  document.getElementById('score-display').textContent = score;
+  document.getElementById('length-display').textContent = snake.length;
+  document.getElementById('best-display').textContent = bestScore;
+}
+
+// Input handling
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  if (e.touches) {
+    return { x: (e.touches[0].clientX - rect.left) * scaleX, y: (e.touches[0].clientY - rect.top) * scaleY };
+  }
+  return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+}
+
+function onStart(e) {
+  if (!gameRunning) return;
+  e.preventDefault();
+  const pos = getPos(e);
+  const head = snake[0];
+  const dx = head.x - pos.x, dy = head.y - pos.y;
+  if (Math.sqrt(dx*dx+dy*dy) < SEGMENT_RADIUS * 3.5) {
+    isDragging = true;
+    dragTarget = pos;
+  }
+}
+
+function onMove(e) {
+  if (!gameRunning || !isDragging) return;
+  e.preventDefault();
+  dragTarget = getPos(e);
+}
+
+function onEnd(e) {
+  isDragging = false;
+  dragTarget = null;
+}
+
+canvas.addEventListener('mousedown', onStart);
+canvas.addEventListener('mousemove', onMove);
+canvas.addEventListener('mouseup', onEnd);
+canvas.addEventListener('touchstart', onStart, { passive: false });
+canvas.addEventListener('touchmove', onMove, { passive: false });
+canvas.addEventListener('touchend', onEnd);
+
+// Snake movement
+function moveSnake() {
+  if (!isDragging || !dragTarget) return;
+  const head = snake[0];
+  const dx = dragTarget.x - head.x;
+  const dy = dragTarget.y - head.y;
+  if (Math.sqrt(dx*dx+dy*dy) < 0.5) return;
+
+  // Snap head directly to finger, clamped to bounds
+  const nx = Math.max(SEGMENT_RADIUS, Math.min(canvas.width - SEGMENT_RADIUS, dragTarget.x));
+  const ny = Math.max(SEGMENT_RADIUS, Math.min(canvas.height - SEGMENT_RADIUS, dragTarget.y));
+
+  // Self collision — skip segments close to head
+  const skipCount = 8;
+  for (let i = skipCount + 1; i < snake.length; i++) {
+    const seg = snake[i];
+    const sdx = seg.x - nx, sdy = seg.y - ny;
+    if (Math.sqrt(sdx*sdx+sdy*sdy) < SEGMENT_RADIUS * 1.5) {
+      endGame();
+      return;
+    }
+  }
+
+  // Move head
+  snake[0] = { x: nx, y: ny };
+
+  // Pull each segment toward the one in front of it
+  for (let i = 1; i < snake.length; i++) {
+    const prev = snake[i - 1];
+    const cur  = snake[i];
+    const ddx  = cur.x - prev.x, ddy = cur.y - prev.y;
+    const d    = Math.sqrt(ddx*ddx + ddy*ddy);
+    if (d > SEGMENT_SPACING) {
+      const ratio = (d - SEGMENT_SPACING) / d;
+      snake[i] = { x: cur.x - ddx * ratio, y: cur.y - ddy * ratio };
+    }
+  }
+
+  // If there are reserved segments, check whether the tail moved.
+  // If it did move (chain taut), freeze it back and pop one segment from reserve.
+  if (reserveSegments > 0) {
+    const tail = snake[snake.length - 1];
+    const preTail = snake[snake.length - 2];
+    const d = Math.sqrt((tail.x-preTail.x)**2 + (tail.y-preTail.y)**2);
+    if (d >= SEGMENT_SPACING * 0.95) {
+      // Tail is being dragged — instead, freeze tail and grow by one segment
+      const frozen = { x: tail.x, y: tail.y };
+      snake.push({ x: frozen.x, y: frozen.y });
+      reserveSegments--;
+      updateHUD();
+    }
+  }
+
+  // Apple collision
+  const adx = nx - apple.x, ady = ny - apple.y;
+  if (Math.sqrt(adx*adx+ady*ady) < APPLE_RADIUS + SEGMENT_RADIUS) {
+    score++;
+    reserveSegments += GROWTH_PER_APPLE;
+    updateHUD();
+    spawnAppleParticles();
+    flashTimer = 8;
+    placeApple();
+  }
+}
+
+function spawnAppleParticles() {
+  for (let i = 0; i < 18; i++) {
+    const angle = (i / 18) * Math.PI * 2;
+    const speed = 2 + Math.random() * 4;
+    particles.push({
+      x: apple.x, y: apple.y,
+      vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      life: 1, decay: 0.04 + Math.random() * 0.04,
+      r: 2 + Math.random() * 3,
+      color: Math.random() > 0.5 ? '#ff2244' : '#ffd700'
+    });
+  }
+}
+
+function updateParticles() {
+  particles = particles.filter(p => p.life > 0);
+  for (const p of particles) {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.92;
+    p.vy *= 0.92;
+    p.life -= p.decay;
+  }
+  if (flashTimer > 0) flashTimer--;
+}
+
+// Drawing
+function drawBackground() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#050a0e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (flashTimer > 0) {
+    ctx.fillStyle = `rgba(0,255,136,${(flashTimer/8) * 0.07})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function drawSnake() {
+  if (snake.length < 2) return;
+
+  // Draw body as connected segments
+  const bodyAlpha = (i) => 0.85 - (i / snake.length) * 0.5;
+
+  // Body shadow/glow path
+  ctx.save();
+  ctx.shadowBlur = 12;
+  ctx.shadowColor = 'rgba(0,255,136,0.4)';
+  ctx.beginPath();
+  ctx.moveTo(snake[0].x, snake[0].y);
+  for (let i = 1; i < snake.length; i++) {
+    ctx.lineTo(snake[i].x, snake[i].y);
+  }
+  ctx.strokeStyle = 'rgba(0,255,136,0.15)';
+  ctx.lineWidth = SEGMENT_RADIUS * 2.2;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+
+  // Body segments
+  for (let i = snake.length - 1; i >= 1; i--) {
+    const t = i / snake.length;
+    const green = Math.floor(200 + 55 * (1 - t));
+    const alpha = bodyAlpha(i);
+    const segRadius = Math.max(0, SEGMENT_RADIUS * (0.6 + 0.4 * (1-t)));
+    ctx.beginPath();
+    ctx.arc(snake[i].x, snake[i].y, segRadius, 0, Math.PI*2);
+    ctx.fillStyle = `rgba(0,${green},100,${alpha})`;
+    ctx.fill();
+    // Inner highlight
+    const hlRadius = Math.max(0, SEGMENT_RADIUS * 0.3 * (1-t));
+    if (hlRadius > 0) {
+      ctx.beginPath();
+      ctx.arc(snake[i].x - 1.5, snake[i].y - 1.5, hlRadius, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(150,255,200,${alpha * 0.4})`;
+      ctx.fill();
+    }
+  }
+
+  // Head
+  const head = snake[0];
+  const isDrag = isDragging;
+
+  // Head glow
+  ctx.save();
+  ctx.shadowBlur = isDrag ? 30 : 16;
+  ctx.shadowColor = isDrag ? 'rgba(0,255,136,0.9)' : 'rgba(0,255,136,0.6)';
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, SEGMENT_RADIUS * 1.3, 0, Math.PI*2);
+  ctx.fillStyle = isDrag ? '#00ff88' : '#00dd77';
+  ctx.fill();
+  ctx.restore();
+
+  // Head detail
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, SEGMENT_RADIUS * 1.3, 0, Math.PI*2);
+  ctx.fillStyle = isDrag ? '#00ff88' : '#00dd77';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(head.x - 2, head.y - 2, SEGMENT_RADIUS * 0.5, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.fill();
+
+  // Eyes (facing drag direction)
+  if (isDragging && dragTarget) {
+    const dx = dragTarget.x - head.x, dy = dragTarget.y - head.y;
+    const d = Math.sqrt(dx*dx+dy*dy) || 1;
+    const ex = dx/d, ey = dy/d;
+    const perp = { x: -ey, y: ex };
+    const eyeOffset = SEGMENT_RADIUS * 0.55;
+    const eyeDist = SEGMENT_RADIUS * 0.7;
+    for (const s of [1, -1]) {
+      const ex2 = head.x + ex * eyeDist + perp.x * eyeOffset * s;
+      const ey2 = head.y + ey * eyeDist + perp.y * eyeOffset * s;
+      ctx.beginPath();
+      ctx.arc(ex2, ey2, 2.5, 0, Math.PI*2);
+      ctx.fillStyle = '#050a0e';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(ex2+0.5, ey2-0.5, 1, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fill();
+    }
+  }
+
+  // Drag indicator ring when dragging
+  if (isDragging) {
+    ctx.beginPath();
+    ctx.arc(head.x, head.y, SEGMENT_RADIUS * 2.2, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,255,136,0.4)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+}
+
+function drawApple() {
+  const t = Date.now() / 1000;
+  const bob = Math.sin(t * 2) * 2;
+  const ax = apple.x, ay = apple.y + bob;
+
+  // Glow
+  ctx.save();
+  ctx.shadowBlur = 20 + Math.sin(t*3)*5;
+  ctx.shadowColor = 'rgba(255,30,60,0.7)';
+
+  // Apple body
+  ctx.beginPath();
+  ctx.arc(ax, ay, APPLE_RADIUS, 0, Math.PI * 2);
+  ctx.fillStyle = '#ff2244';
+  ctx.fill();
+  ctx.restore();
+
+  // Shine
+  ctx.beginPath();
+  ctx.arc(ax - 3, ay - 4, APPLE_RADIUS * 0.35, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,200,200,0.5)';
+  ctx.fill();
+
+  // Stem
+  ctx.beginPath();
+  ctx.moveTo(ax, ay - APPLE_RADIUS);
+  ctx.quadraticCurveTo(ax + 6, ay - APPLE_RADIUS - 8, ax + 3, ay - APPLE_RADIUS - 5);
+  ctx.strokeStyle = '#553300';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Leaf
+  ctx.beginPath();
+  ctx.ellipse(ax + 5, ay - APPLE_RADIUS - 5, 5, 3, Math.PI * 0.3, 0, Math.PI * 2);
+  ctx.fillStyle = '#00aa44';
+  ctx.fill();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    const pr = Math.max(0, p.r * p.life);
+    if (pr <= 0) continue;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+    ctx.fillStyle = p.color.replace(')', `,${p.life})`).replace('rgb', 'rgba').replace('#ff2244', `rgba(255,34,68,${p.life})`).replace('#ffd700', `rgba(255,215,0,${p.life})`);
+    // Fix color
+    if (p.color === '#ff2244') {
+      ctx.fillStyle = `rgba(255,34,68,${p.life})`;
+    } else {
+      ctx.fillStyle = `rgba(255,215,0,${p.life})`;
+    }
+    ctx.fill();
+  }
+}
+
+function drawDragLine() {
+  if (!isDragging || !dragTarget) return;
+  const head = snake[0];
+  const dx = dragTarget.x - head.x, dy = dragTarget.y - head.y;
+  const dist = Math.sqrt(dx*dx+dy*dy);
+  if (dist < 5) return;
+  ctx.save();
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath();
+  ctx.moveTo(head.x, head.y);
+  ctx.lineTo(dragTarget.x, dragTarget.y);
+  ctx.strokeStyle = 'rgba(0,255,136,0.2)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDeathScene() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#050a0e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (const p of deathParticles) {
+    const pr = Math.max(0, p.r * p.life);
+    if (pr <= 0) continue;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,34,68,${p.life * 0.9})`;
+    ctx.fill();
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.05;
+    p.life -= p.decay;
+  }
+  deathParticles = deathParticles.filter(p => p.life > 0);
+}
+
+function drawIdle() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#050a0e';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+
+let lastTime = 0;
+function gameLoop(ts) {
+  if (!gameRunning) return;
+  moveSnake();
+  updateParticles();
+  drawBackground();
+  drawApple();
+  drawParticles();
+  drawDragLine();
+  drawSnake();
+  requestAnimationFrame(gameLoop);
+}
+
+// Show initial state
+document.getElementById('overlay-title').textContent = 'SERPENT';
+document.getElementById('overlay-title').className = 'overlay-title';
+document.getElementById('overlay-score').textContent = '';
+document.getElementById('start-btn').textContent = 'INITIATE';
+drawIdle();
+</script>
+</body>
+</html>
